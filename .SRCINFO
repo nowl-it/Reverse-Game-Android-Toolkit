@@ -1,0 +1,30 @@
+pkgbase = gameforge-toolkit-git
+	pkgdesc = GameForge Toolkit - Multi-game Android asset management and analysis
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/nowl-it/GameForge-Toolkit
+	arch = x86_64
+	license = MIT
+	makedepends = git
+	makedepends = openssl
+	makedepends = cargo
+	makedepends = pnpm
+	makedepends = nodejs
+	makedepends = rust
+	depends = cairo
+	depends = desktop-file-utils
+	depends = gdk-pixbuf2
+	depends = glib2
+	depends = gtk4
+	depends = hicolor-icon-theme
+	depends = libadwaita
+	depends = pango
+	depends = webkitgtk-6.0
+	depends = openssl
+	provides = gameforge-toolkit
+	conflicts = gameforge-toolkit
+	conflicts = gameforge-toolkit-git
+	source = git+https://github.com/nowl-it/GameForge-Toolkit.git#branch=main
+	sha256sums = SKIP
+
+pkgname = gameforge-toolkit-git

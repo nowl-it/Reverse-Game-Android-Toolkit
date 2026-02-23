@@ -1,0 +1,93 @@
+name: Build XML Extractors
+
+on:
+    workflow_dispatch:
+    push:
+        branches: [main, v2.0.0]
+        paths:
+            - 'src-tauri/src/utils/extract_xml.py'
+            - 'scripts/build_extractors.sh'
+            - '.github/workflows/build-extractors.yml'
+
+jobs:
+    build:
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: ubuntu-22.04
+                      target: x86_64-unknown-linux-gnu
+                      binary: extract_xml-x86_64-unknown-linux-gnu
+                    - platform: macos-latest
+                      target: aarch64-apple-darwin
+                      binary: extract_xml-aarch64-apple-darwin
+                    - platform: macos-13
+                      target: x86_64-apple-darwin
+                      binary: extract_xml-x86_64-apple-darwin
+                    - platform: windows-latest
+                      target: x86_64-pc-windows-msvc
+                      binary: extract_xml-x86_64-pc-windows-msvc.exe
+
+        runs-on: ${{ matrix.platform }}
+
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+
+            - name: Setup Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: '3.11'
+                  cache: 'pip'
+
+            - name: Install dependencies
+              run: |
+                  python -m pip install --upgrade pip
+                  pip install pyinstaller UnityPy
+
+            - name: Build extractor (Unix)
+              if: matrix.platform != 'windows-latest'
+              run: |
+                  pyinstaller \
+                    --onefile \
+                    --clean \
+                    --noconfirm \
+                    --name "${{ matrix.binary }}" \
+                    --distpath "src-tauri/binaries" \
+                    --hidden-import=UnityPy \
+                    --hidden-import=UnityPy.classes \
+                    --collect-all UnityPy \
+                    src-tauri/src/utils/extract_xml.py
+
+            - name: Build extractor (Windows)
+              if: matrix.platform == 'windows-latest'
+              run: |
+                  pyinstaller `
+                    --onefile `
+                    --clean `
+                    --noconfirm `
+                    --name "${{ matrix.binary }}" `
+                    --distpath "src-tauri/binaries" `
+                    --hidden-import=UnityPy `
+                    --hidden-import=UnityPy.classes `
+                    --collect-all UnityPy `
+                    src-tauri/src/utils/extract_xml.py
+
+            - name: Verify binary
+              run: |
+                  ls -lh src-tauri/binaries/
+
+            - name: Upload artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: extractor-${{ matrix.target }}
+                  path: src-tauri/binaries/${{ matrix.binary }}
+                  retention-days: 30
+
+            - name: Create release asset
+              if: startsWith(github.ref, 'refs/tags/')
+              uses: softprops/action-gh-release@v1
+              with:
+                  files: src-tauri/binaries/${{ matrix.binary }}
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

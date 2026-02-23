@@ -1,0 +1,48 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "default",
+	"description": "enables the default permissions",
+	"windows": ["main"],
+	"permissions": [
+		"core:default",
+		"opener:default",
+		"core:window:allow-set-title",
+		"dialog:default",
+		"store:default",
+		{
+			"identifier": "opener:allow-open-url",
+			"allow": [
+				{
+					"url": "https://*/*"
+				}
+			]
+		},
+		"shell:default",
+		"shell:allow-open",
+		{
+			"identifier": "shell:allow-execute",
+			"allow": [
+				{
+					"name": "asset-ripper-linux-x64",
+					"cmd": "tools/AssetRipper/AssetRipper.GUI.Free",
+					"args": true
+				},
+				{
+					"name": "asset-ripper-win-x64",
+					"cmd": "tools/AssetRipper/AssetRipper.GUI.Free.exe",
+					"args": true
+				},
+				{
+					"name": "apkeep",
+					"cmd": "tools/apkeep/apkeep",
+					"args": true
+				},
+				{
+					"name": "apkeep-win",
+					"cmd": "tools/apkeep/apkeep.exe",
+					"args": true
+				}
+			]
+		}
+	]
+}

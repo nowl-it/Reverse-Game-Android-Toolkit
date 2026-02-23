@@ -1,0 +1,56 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "GameForge Toolkit",
+    "version": "0.1.0",
+    "identifier": "com.nowl.gameforge-toolkit",
+    "build": {
+        "beforeDevCommand": "pnpm run dev",
+        "devUrl": "http://localhost:3000",
+        "beforeBuildCommand": "pnpm run build",
+        "frontendDist": "../dist"
+    },
+    "app": {
+        "windows": [
+            {
+                "title": "GameForge Toolkit",
+                "width": 1080,
+                "height": 720,
+                "resizable": true
+            }
+        ],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": "all",
+        "icon": [
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
+        ],
+        "resources": ["tools/*", "tools/**/*", "binaries/*"],
+        "createUpdaterArtifacts": true,
+        "linux": {
+            "appimage": {
+                "bundleMediaFramework": false,
+                "files": {}
+            }
+        }
+    },
+    "plugins": {
+        "updater": {
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYxQjY3M0U4MTkzMkREOUUKUldTZTNUSVo2SE8yWVMyUWNGTnFJOS9DUjI1eTdCMkRjWFlXNUZkNjdDY3Q2NjlJSzdBSTUvbjYK",
+            "endpoints": [
+                "https://github.com/nowl-it/GameForge-Toolkit/releases/latest/download/latest.json"
+            ],
+            "dialog": true
+        },
+        "shell": {
+            "open": true
+        }
+    }
+}
