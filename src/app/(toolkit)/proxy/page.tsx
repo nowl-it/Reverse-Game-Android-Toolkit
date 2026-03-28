@@ -2,9 +2,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { save } from "@tauri-apps/plugin-dialog";
 import {
 	Activity,
-	Ban,
 	Copy,
 	Download,
 	Globe,
@@ -21,11 +21,26 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import {
+	ResizableHandle,
+	ResizablePanel,
+	ResizablePanelGroup,
+} from "@/components/ui/resizable";
 import { Switch } from "@/components/ui/switch";
 import {
 	Table,
@@ -48,14 +63,17 @@ export default function ProxyPage() {
 	});
 	const [requests, setRequests] = useState<CapturedRequest[]>([]);
 	const [loading, setLoading] = useState(false);
-	const [selectedRequest, setSelectedRequest] = useState<CapturedRequest | null>(null);
+	const [selectedRequest, setSelectedRequest] =
+		useState<CapturedRequest | null>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 	const [activeTab, setActiveTab] = useState("headers");
 	const [rawView, setRawView] = useState(false);
 	const [hideConnect, setHideConnect] = useState(true);
 	const [decryptedBody, setDecryptedBody] = useState<string | null>(null);
 	const [decrypting, setDecrypting] = useState(false);
-	const [decryptedRequestBody, setDecryptedRequestBody] = useState<string | null>(null);
+	const [decryptedRequestBody, setDecryptedRequestBody] = useState<
+		string | null
+	>(null);
 	const [decryptingRequest, setDecryptingRequest] = useState(false);
 
 	// Resend modal state
@@ -78,9 +96,13 @@ export default function ProxyPage() {
 			await loadStatus();
 
 			// If proxy is running, load captured requests
-			const currentStatus = await invoke<ProxyStatus | null>("proxy_get_status");
+			const currentStatus = await invoke<ProxyStatus | null>(
+				"proxy_get_status",
+			);
 			if (currentStatus?.running) {
-				console.log("[ProxyPage] Proxy is already running, loading requests...");
+				console.log(
+					"[ProxyPage] Proxy is already running, loading requests...",
+				);
 				await loadRequests();
 			}
 		};
@@ -89,19 +111,32 @@ export default function ProxyPage() {
 
 		// Listen for captured requests
 		const setupListener = async () => {
-			console.log("[ProxyPage] Setting up listener for request:captured events");
-			const unlisten = await listen<CapturedRequest>("request:captured", (event) => {
-				console.log("[ProxyPage] Received captured request:", event.payload);
-				setRequests((prev) => {
-					// Deduplicate: check if request with same ID already exists
-					const exists = prev.some((req) => req.id === event.payload.id);
-					if (exists) {
-						console.log("[ProxyPage] Skipping duplicate request ID:", event.payload.id);
-						return prev;
-					}
-					return [event.payload, ...prev].slice(0, 100);
-				});
-			});
+			console.log(
+				"[ProxyPage] Setting up listener for request:captured events",
+			);
+			const unlisten = await listen<CapturedRequest>(
+				"request:captured",
+				(event) => {
+					console.log(
+						"[ProxyPage] Received captured request:",
+						event.payload,
+					);
+					setRequests((prev) => {
+						// Deduplicate: check if request with same ID already exists
+						const exists = prev.some(
+							(req) => req.id === event.payload.id,
+						);
+						if (exists) {
+							console.log(
+								"[ProxyPage] Skipping duplicate request ID:",
+								event.payload.id,
+							);
+							return prev;
+						}
+						return [event.payload, ...prev].slice(0, 100);
+					});
+				},
+			);
 			console.log("[ProxyPage] Listener setup complete");
 			return unlisten;
 		};
@@ -136,8 +171,14 @@ export default function ProxyPage() {
 	async function loadRequests() {
 		console.log("[ProxyPage] Loading requests from database...");
 		try {
-			const reqs = await invoke<CapturedRequest[]>("proxy_get_requests", { filter: null });
-			console.log("[ProxyPage] Loaded", reqs.length, "requests from database");
+			const reqs = await invoke<CapturedRequest[]>("proxy_get_requests", {
+				filter: null,
+			});
+			console.log(
+				"[ProxyPage] Loaded",
+				reqs.length,
+				"requests from database",
+			);
 			if (reqs.length > 0) {
 				console.log("[ProxyPage] First request:", reqs[0]);
 			}
@@ -161,7 +202,8 @@ export default function ProxyPage() {
 			await loadRequests();
 		} catch (error) {
 			toast.error("Failed to start proxy", {
-				description: error instanceof Error ? error.message : String(error),
+				description:
+					error instanceof Error ? error.message : String(error),
 			});
 		} finally {
 			setLoading(false);
@@ -176,7 +218,8 @@ export default function ProxyPage() {
 			toast.success("Proxy stopped");
 		} catch (error) {
 			toast.error("Failed to stop proxy", {
-				description: error instanceof Error ? error.message : String(error),
+				description:
+					error instanceof Error ? error.message : String(error),
 			});
 		} finally {
 			setLoading(false);
@@ -319,7 +362,10 @@ export default function ProxyPage() {
 			let responseBody = result.body;
 
 			// Try to decrypt if it looks like encrypted hex
-			if (responseBody.length > 0 && /^[0-9a-fA-F]+$/.test(responseBody)) {
+			if (
+				responseBody.length > 0 &&
+				/^[0-9a-fA-F]+$/.test(responseBody)
+			) {
 				try {
 					const decrypted = await invoke<string>("decrypt_hex", {
 						ciphertext: responseBody,
@@ -356,7 +402,8 @@ export default function ProxyPage() {
 			});
 		} catch (error) {
 			toast.error("Request failed", {
-				description: error instanceof Error ? error.message : String(error),
+				description:
+					error instanceof Error ? error.message : String(error),
 			});
 		} finally {
 			setResending(false);
@@ -366,11 +413,36 @@ export default function ProxyPage() {
 	async function downloadCert() {
 		try {
 			const certPath = await invoke<string>("proxy_get_cert_path");
-			toast.success("Certificate path", {
-				description: certPath,
+			
+			// Open save dialog to let user choose where to save
+			const savePath = await save({
+				defaultPath: "rootCA.crt",
+				filters: [
+					{ name: "Certificate", extensions: ["crt", "pem", "cer"] },
+					{ name: "All Files", extensions: ["*"] },
+				],
 			});
-		} catch (_error) {
-			toast.error("Failed to get certificate path");
+			
+			if (savePath) {
+				// Read certificate using existing Tauri command and write to chosen location
+				const certContent = await invoke<string>("read_text_file", { path: certPath });
+				await invoke("write_text_file", { path: savePath, content: certContent });
+				toast.success("Certificate saved", {
+					description: savePath,
+				});
+			}
+		} catch (error) {
+			console.error("Failed to download certificate:", error);
+			// Fallback: just show the path for manual copy
+			try {
+				const certPath = await invoke<string>("proxy_get_cert_path");
+				toast.info("Certificate location", {
+					description: `Copy from: ${certPath}`,
+					duration: 10000,
+				});
+			} catch {
+				toast.error("Failed to get certificate path");
+			}
 		}
 	}
 
@@ -424,7 +496,12 @@ export default function ProxyPage() {
 										{status.local_ip}:{status.port}
 									</span>
 								</div>
-								<Button onClick={stopProxy} disabled={loading} variant="destructive" size="sm">
+								<Button
+									onClick={stopProxy}
+									disabled={loading}
+									variant="destructive"
+									size="sm"
+								>
 									{loading ? (
 										<>
 											<Loader2 className="mr-2 size-4 animate-spin" />
@@ -447,9 +524,14 @@ export default function ProxyPage() {
 					</div>
 					<div className="flex items-center gap-2">
 						<span className="text-muted-foreground text-sm">
-							{filteredRequests.length} / {requests.length} requests
+							{filteredRequests.length} / {requests.length}{" "}
+							requests
 						</span>
-						<Button onClick={clearRequests} variant="outline" size="sm">
+						<Button
+							onClick={clearRequests}
+							variant="outline"
+							size="sm"
+						>
 							Clear All
 						</Button>
 					</div>
@@ -500,7 +582,9 @@ export default function ProxyPage() {
 									<Activity className="size-5 text-purple-600 dark:text-purple-400" />
 								</div>
 								<div className="space-y-1">
-									<p className="text-xs font-medium text-slate-600 dark:text-slate-400">Status</p>
+									<p className="text-xs font-medium text-slate-600 dark:text-slate-400">
+										Status
+									</p>
 									<p className="text-sm font-semibold text-green-600 dark:text-green-400">
 										Active & Capturing
 									</p>
@@ -522,7 +606,9 @@ export default function ProxyPage() {
 						<Card>
 							<CardHeader>
 								<CardTitle>Configuration</CardTitle>
-								<CardDescription>Setup proxy server</CardDescription>
+								<CardDescription>
+									Setup proxy server
+								</CardDescription>
 							</CardHeader>
 							<CardContent className="space-y-4">
 								<div className="space-y-2">
@@ -531,20 +617,39 @@ export default function ProxyPage() {
 										id="port"
 										type="number"
 										value={config.port}
-										onChange={(e) => setConfig({ ...config, port: parseInt(e.target.value, 10) })}
+										onChange={(e) =>
+											setConfig({
+												...config,
+												port: parseInt(
+													e.target.value,
+													10,
+												),
+											})
+										}
 									/>
 								</div>
 
 								<div className="flex items-center justify-between">
-									<Label htmlFor="https">Enable HTTPS (MITM)</Label>
+									<Label htmlFor="https">
+										Enable HTTPS (MITM)
+									</Label>
 									<Switch
 										id="https"
 										checked={config.enable_https}
-										onCheckedChange={(checked) => setConfig({ ...config, enable_https: checked })}
+										onCheckedChange={(checked) =>
+											setConfig({
+												...config,
+												enable_https: checked,
+											})
+										}
 									/>
 								</div>
 
-								<Button onClick={startProxy} disabled={loading} className="w-full">
+								<Button
+									onClick={startProxy}
+									disabled={loading}
+									className="w-full"
+								>
 									{loading ? (
 										<>
 											<Loader2 className="mr-2 size-4 animate-spin" />
@@ -564,20 +669,30 @@ export default function ProxyPage() {
 						<Card>
 							<CardHeader>
 								<CardTitle>Certificate Setup</CardTitle>
-								<CardDescription>Install CA certificate on your device</CardDescription>
+								<CardDescription>
+									Install CA certificate on your device
+								</CardDescription>
 							</CardHeader>
 							<CardContent className="space-y-4">
 								<div className="space-y-2 text-sm">
-									<p className="font-medium">Installation Steps:</p>
+									<p className="font-medium">
+										Installation Steps:
+									</p>
 									<ol className="text-muted-foreground list-inside list-decimal space-y-1 text-xs">
 										<li>Start the proxy server</li>
 										<li>Configure device proxy settings</li>
-										<li>Download certificate via QR code</li>
+										<li>
+											Download certificate via QR code
+										</li>
 										<li>Install certificate on device</li>
 									</ol>
 								</div>
 
-								<Button onClick={downloadCert} variant="outline" className="w-full">
+								<Button
+									onClick={downloadCert}
+									variant="outline"
+									className="w-full"
+								>
 									<Download className="mr-2 size-4" />
 									Get Certificate Path
 								</Button>
@@ -599,13 +714,20 @@ export default function ProxyPage() {
 							className="rounded border-2 border-white bg-white p-1"
 						/>
 						<div className="flex-1">
-							<p className="text-sm font-medium">Certificate Installation</p>
+							<p className="text-sm font-medium">
+								Certificate Installation
+							</p>
 							<p className="text-muted-foreground text-xs">
-								Scan QR code to download CA certificate, then install it on your device. Configure
-								proxy to {status.local_ip}:{status.port}
+								Scan QR code to download CA certificate, then
+								install it on your device. Configure proxy to{" "}
+								{status.local_ip}:{status.port}
 							</p>
 						</div>
-						<Button onClick={downloadCert} variant="outline" size="sm">
+						<Button
+							onClick={downloadCert}
+							variant="outline"
+							size="sm"
+						>
 							<Download className="mr-2 size-4" />
 							Download
 						</Button>
@@ -615,7 +737,10 @@ export default function ProxyPage() {
 
 			{/* Network Table */}
 			{status && (
-				<ResizablePanelGroup direction="horizontal" className="flex gap-2 p-6">
+				<ResizablePanelGroup
+					direction="horizontal"
+					className="flex gap-2 p-6"
+				>
 					{/* Requests List */}
 					<ResizablePanel minSize={40} id="table">
 						<Card className="flex flex-1 flex-col overflow-hidden p-0">
@@ -627,13 +752,17 @@ export default function ProxyPage() {
 											type="text"
 											placeholder="Filter by URL, domain, method..."
 											value={searchQuery}
-											onChange={(e) => setSearchQuery(e.target.value)}
+											onChange={(e) =>
+												setSearchQuery(e.target.value)
+											}
 											className="h-9 pr-8 pl-9"
 										/>
 										{searchQuery && (
 											<button
 												type="button"
-												onClick={() => setSearchQuery("")}
+												onClick={() =>
+													setSearchQuery("")
+												}
 												className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer transition-colors duration-200"
 											>
 												<X className="size-4" />
@@ -641,8 +770,12 @@ export default function ProxyPage() {
 										)}
 									</div>
 									<Button
-										onClick={() => setHideConnect(!hideConnect)}
-										variant={hideConnect ? "default" : "outline"}
+										onClick={() =>
+											setHideConnect(!hideConnect)
+										}
+										variant={
+											hideConnect ? "default" : "outline"
+										}
 										size="sm"
 										className="shrink-0"
 									>
@@ -657,7 +790,9 @@ export default function ProxyPage() {
 											{requests.length === 0 ? (
 												<>
 													<Globe className="mx-auto size-12 opacity-20" />
-													<p className="text-sm font-medium">No requests captured</p>
+													<p className="text-sm font-medium">
+														No requests captured
+													</p>
 													<p className="text-muted-foreground mb-4 text-xs">
 														{status?.running
 															? "Configure your device proxy and start browsing"
@@ -667,9 +802,12 @@ export default function ProxyPage() {
 											) : (
 												<>
 													<Search className="mx-auto size-12 opacity-20" />
-													<p className="text-sm font-medium">No matching requests</p>
+													<p className="text-sm font-medium">
+														No matching requests
+													</p>
 													<p className="text-muted-foreground text-xs">
-														Try a different search query
+														Try a different search
+														query
 													</p>
 												</>
 											)}
@@ -680,9 +818,15 @@ export default function ProxyPage() {
 										<Table className="w-full" noWrapper>
 											<TableHeader className="bg-muted sticky top-0 z-10 text-xs">
 												<TableRow>
-													<TableHead>Status</TableHead>
-													<TableHead>Method</TableHead>
-													<TableHead>Domain</TableHead>
+													<TableHead>
+														Status
+													</TableHead>
+													<TableHead>
+														Method
+													</TableHead>
+													<TableHead>
+														Domain
+													</TableHead>
 													<TableHead>Path</TableHead>
 													<TableHead>Type</TableHead>
 													<TableHead>Size</TableHead>
@@ -690,64 +834,80 @@ export default function ProxyPage() {
 												</TableRow>
 											</TableHeader>
 											<TableBody className="divide-y text-sm">
-												{filteredRequests.reverse().map((req, index) => (
-													<TableRow
-														key={`${req.timestamp}-${req.id}-${index}`}
-														onClick={() => setSelectedRequest(req)}
-														className={`hover:bg-muted/50 cursor-pointer transition-colors duration-200 ${
-															selectedRequest?.id === req.id &&
-															selectedRequest?.timestamp === req.timestamp
-																? "bg-muted/50"
-																: ""
-														}`}
-													>
-														<TableCell
-															className={`px-3 py-2.5 text-center font-mono text-xs font-bold ${getStatusColor(req.status)}`}
+												{filteredRequests
+													.reverse()
+													.map((req, index) => (
+														<TableRow
+															key={`${req.timestamp}-${req.id}-${index}`}
+															onClick={() =>
+																setSelectedRequest(
+																	req,
+																)
+															}
+															className={`hover:bg-muted/50 cursor-pointer transition-colors duration-200 ${
+																selectedRequest?.id ===
+																	req.id &&
+																selectedRequest?.timestamp ===
+																	req.timestamp
+																	? "bg-muted/50"
+																	: ""
+															}`}
 														>
-															{req.status}
-														</TableCell>
-														<TableCell className="px-3 py-2.5">
-															<Badge
-																variant={
-																	req.method === "CONNECT"
-																		? "outline"
-																		: req.method === "GET"
-																			? "default"
-																			: req.method === "POST"
-																				? "secondary"
-																				: "outline"
-																}
-																className="font-mono text-xs"
+															<TableCell
+																className={`px-3 py-2.5 text-center font-mono text-xs font-bold ${getStatusColor(req.status)}`}
 															>
-																{req.method}
-															</Badge>
-														</TableCell>
-														<TableCell
-															className="text-muted-foreground max-w-xs truncate px-3 py-2.5 text-xs font-medium"
-															title={req.host}
-														>
-															{req.host}
-														</TableCell>
-														<TableCell
-															className="text-muted-foreground max-w-md truncate px-3 py-2.5 text-xs"
-															title={req.path}
-														>
-															{req.path}
-														</TableCell>
-														<TableCell
-															className="text-muted-foreground max-w-32 truncate px-3 py-2.5 text-xs"
-															title={req.content_type}
-														>
-															{req.content_type || "N/A"}
-														</TableCell>
-														<TableCell className="text-muted-foreground px-3 py-2.5 text-right font-mono text-xs">
-															{formatBytes(req.size)}
-														</TableCell>
-														<TableCell className="text-muted-foreground px-3 py-2.5 text-right font-mono text-xs">
-															{req.duration}ms
-														</TableCell>
-													</TableRow>
-												))}
+																{req.status}
+															</TableCell>
+															<TableCell className="px-3 py-2.5">
+																<Badge
+																	variant={
+																		req.method ===
+																		"CONNECT"
+																			? "outline"
+																			: req.method ===
+																				  "GET"
+																				? "default"
+																				: req.method ===
+																					  "POST"
+																					? "secondary"
+																					: "outline"
+																	}
+																	className="font-mono text-xs"
+																>
+																	{req.method}
+																</Badge>
+															</TableCell>
+															<TableCell
+																className="text-muted-foreground max-w-xs truncate px-3 py-2.5 text-xs font-medium"
+																title={req.host}
+															>
+																{req.host}
+															</TableCell>
+															<TableCell
+																className="text-muted-foreground max-w-md truncate px-3 py-2.5 text-xs"
+																title={req.path}
+															>
+																{req.path}
+															</TableCell>
+															<TableCell
+																className="text-muted-foreground max-w-32 truncate px-3 py-2.5 text-xs"
+																title={
+																	req.content_type
+																}
+															>
+																{req.content_type ||
+																	"N/A"}
+															</TableCell>
+															<TableCell className="text-muted-foreground px-3 py-2.5 text-right font-mono text-xs">
+																{formatBytes(
+																	req.size,
+																)}
+															</TableCell>
+															<TableCell className="text-muted-foreground px-3 py-2.5 text-right font-mono text-xs">
+																{req.duration}ms
+															</TableCell>
+														</TableRow>
+													))}
 											</TableBody>
 										</Table>
 									</div>
@@ -766,7 +926,10 @@ export default function ProxyPage() {
 										<div className="flex items-start justify-between gap-2">
 											<div className="min-w-0 flex-1">
 												<div className="mb-2 flex items-center gap-2">
-													<Badge variant="outline" className="text-xs">
+													<Badge
+														variant="outline"
+														className="text-xs"
+													>
 														{selectedRequest.method}
 													</Badge>
 													<span
@@ -775,13 +938,17 @@ export default function ProxyPage() {
 														{selectedRequest.status}
 													</span>
 												</div>
-												<p className="text-sm font-medium break-all">{selectedRequest.host}</p>
+												<p className="text-sm font-medium break-all">
+													{selectedRequest.host}
+												</p>
 												<p className="text-muted-foreground mt-1 text-xs break-all">
 													{selectedRequest.path}
 												</p>
 											</div>
 											<Button
-												onClick={() => setSelectedRequest(null)}
+												onClick={() =>
+													setSelectedRequest(null)
+												}
 												variant="ghost"
 												size="icon"
 												className="size-7 shrink-0"
@@ -791,15 +958,15 @@ export default function ProxyPage() {
 										</div>
 										{/* Action Buttons */}
 										<div className="mt-3 flex gap-2">
-											<Button variant="outline" size="sm" className="h-8 flex-1 text-xs">
-												<Ban className="mr-1 size-3" />
-												Block
-											</Button>
 											<Button
 												variant="outline"
 												size="sm"
 												className="h-8 flex-1 text-xs"
-												onClick={() => openResendModal(selectedRequest)}
+												onClick={() =>
+													openResendModal(
+														selectedRequest,
+													)
+												}
 											>
 												<RotateCcw className="mr-1 size-3" />
 												Resend
@@ -854,25 +1021,37 @@ export default function ProxyPage() {
 													variant="ghost"
 													size="sm"
 													className="h-6 px-2 text-xs"
-													onClick={() => setRawView(!rawView)}
+													onClick={() =>
+														setRawView(!rawView)
+													}
 												>
-													{rawView ? "Formatted" : "Raw"}
+													{rawView
+														? "Formatted"
+														: "Raw"}
 												</Button>
 											</div>
 											{/* General Info */}
 											<div className="bg-muted/30 space-y-1.5 rounded p-3 text-xs">
 												<div className="flex">
-													<span className="text-muted-foreground w-32 shrink-0">Request URL:</span>
-													<span className="font-mono break-all">{selectedRequest.url}</span>
+													<span className="text-muted-foreground w-32 shrink-0">
+														Request URL:
+													</span>
+													<span className="font-mono break-all">
+														{selectedRequest.url}
+													</span>
 												</div>
 												<div className="flex">
 													<span className="text-muted-foreground w-32 shrink-0">
 														Request Method:
 													</span>
-													<span className="font-mono">{selectedRequest.method}</span>
+													<span className="font-mono">
+														{selectedRequest.method}
+													</span>
 												</div>
 												<div className="flex">
-													<span className="text-muted-foreground w-32 shrink-0">Status Code:</span>
+													<span className="text-muted-foreground w-32 shrink-0">
+														Status Code:
+													</span>
 													<span
 														className={`font-mono font-semibold ${getStatusColor(selectedRequest.status)}`}
 													>
@@ -880,30 +1059,52 @@ export default function ProxyPage() {
 													</span>
 												</div>
 												<div className="flex">
-													<span className="text-muted-foreground w-32 shrink-0">Content-Type:</span>
+													<span className="text-muted-foreground w-32 shrink-0">
+														Content-Type:
+													</span>
 													<span className="font-mono break-all">
-														{selectedRequest.content_type || "N/A"}
+														{selectedRequest.content_type ||
+															"N/A"}
 													</span>
 												</div>
 											</div>
 											{/* Response Headers */}
 											<div>
 												<p className="text-muted-foreground mb-2 text-xs font-semibold uppercase">
-													Response Headers ({Object.keys(selectedRequest.response_headers).length})
+													Response Headers (
+													{
+														Object.keys(
+															selectedRequest.response_headers,
+														).length
+													}
+													)
 												</p>
 												{rawView ? (
 													<pre className="bg-muted/30 max-h-64 overflow-auto rounded p-3 font-mono text-xs">
-														{JSON.stringify(selectedRequest.response_headers, null, 2)}
+														{JSON.stringify(
+															selectedRequest.response_headers,
+															null,
+															2,
+														)}
 													</pre>
 												) : (
 													<div className="bg-muted/30 max-h-64 space-y-1 overflow-auto rounded p-3 text-xs">
-														{Object.entries(selectedRequest.response_headers).map(
+														{Object.entries(
+															selectedRequest.response_headers,
+														).map(
 															([key, value]) => (
-																<div key={key} className="flex">
+																<div
+																	key={key}
+																	className="flex"
+																>
 																	<span className="text-muted-foreground w-40 shrink-0 font-medium">
 																		{key}:
 																	</span>
-																	<span className="font-mono break-all">{String(value)}</span>
+																	<span className="font-mono break-all">
+																		{String(
+																			value,
+																		)}
+																	</span>
 																</div>
 															),
 														)}
@@ -913,22 +1114,43 @@ export default function ProxyPage() {
 											{/* Request Headers */}
 											<div>
 												<p className="text-muted-foreground mb-2 text-xs font-semibold uppercase">
-													Request Headers ({Object.keys(selectedRequest.request_headers).length})
+													Request Headers (
+													{
+														Object.keys(
+															selectedRequest.request_headers,
+														).length
+													}
+													)
 												</p>
 												{rawView ? (
 													<pre className="bg-muted/30 max-h-64 overflow-auto rounded p-3 font-mono text-xs">
-														{JSON.stringify(selectedRequest.request_headers, null, 2)}
+														{JSON.stringify(
+															selectedRequest.request_headers,
+															null,
+															2,
+														)}
 													</pre>
 												) : (
 													<div className="bg-muted/30 max-h-64 space-y-1 overflow-auto rounded p-3 text-xs">
-														{Object.entries(selectedRequest.request_headers).map(([key, value]) => (
-															<div key={key} className="flex">
-																<span className="text-muted-foreground w-40 shrink-0 font-medium">
-																	{key}:
-																</span>
-																<span className="font-mono break-all">{String(value)}</span>
-															</div>
-														))}
+														{Object.entries(
+															selectedRequest.request_headers,
+														).map(
+															([key, value]) => (
+																<div
+																	key={key}
+																	className="flex"
+																>
+																	<span className="text-muted-foreground w-40 shrink-0 font-medium">
+																		{key}:
+																	</span>
+																	<span className="font-mono break-all">
+																		{String(
+																			value,
+																		)}
+																	</span>
+																</div>
+															),
+														)}
 													</div>
 												)}
 											</div>
@@ -938,11 +1160,16 @@ export default function ProxyPage() {
 											value="request"
 											className="mt-0 flex-1 space-y-4 overflow-auto p-4"
 										>
-											{selectedRequest.method === "CONNECT" && (
+											{selectedRequest.method ===
+												"CONNECT" && (
 												<div className="bg-muted/30 rounded p-3 text-xs">
 													<p className="text-muted-foreground">
-														⚠️ <strong>CONNECT</strong> requests only establish tunnels. No actual
-														request headers/body to display.
+														ℹ️{" "}
+														<strong>CONNECT</strong>{" "}
+														requests establish HTTPS
+														tunnels. Actual request
+														data is captured separately
+														in subsequent HTTPS requests.
 													</p>
 												</div>
 											)}
@@ -952,12 +1179,24 @@ export default function ProxyPage() {
 														Request Headers
 													</p>
 													<span className="text-muted-foreground text-xs">
-														({Object.keys(selectedRequest.request_headers).length})
+														(
+														{
+															Object.keys(
+																selectedRequest.request_headers,
+															).length
+														}
+														)
 													</span>
 												</div>
-												{Object.keys(selectedRequest.request_headers).length > 0 ? (
+												{Object.keys(
+													selectedRequest.request_headers,
+												).length > 0 ? (
 													<pre className="bg-muted/30 max-h-48 overflow-auto rounded p-3 font-mono text-xs">
-														{JSON.stringify(selectedRequest.request_headers, null, 2)}
+														{JSON.stringify(
+															selectedRequest.request_headers,
+															null,
+															2,
+														)}
 													</pre>
 												) : (
 													<div className="bg-muted/30 text-muted-foreground rounded p-3 text-center text-xs">
@@ -972,8 +1211,12 @@ export default function ProxyPage() {
 															Request Body
 														</p>
 														<Button
-															onClick={handleDecryptRequest}
-															disabled={decryptingRequest}
+															onClick={
+																handleDecryptRequest
+															}
+															disabled={
+																decryptingRequest
+															}
 															variant="outline"
 															size="sm"
 															className="h-7 text-xs"
@@ -989,22 +1232,31 @@ export default function ProxyPage() {
 														</Button>
 													</div>
 													<pre className="bg-muted/30 max-h-64 overflow-auto rounded p-3 font-mono text-xs">
-														{selectedRequest.request_body}
+														{
+															selectedRequest.request_body
+														}
 													</pre>
 													{decryptedRequestBody && (
 														<div className="mt-3">
 															<div className="mb-2 flex items-center justify-between">
 																<p className="text-xs font-semibold text-blue-600 uppercase dark:text-blue-400">
-																	✓ Decrypted Request Body
+																	✓ Decrypted
+																	Request Body
 																</p>
 																<div className="flex gap-2">
 																	<Button
 																		onClick={async () => {
 																			try {
-																				await navigator.clipboard.writeText(decryptedRequestBody);
-																				toast.success("Copied to clipboard");
+																				await navigator.clipboard.writeText(
+																					decryptedRequestBody,
+																				);
+																				toast.success(
+																					"Copied to clipboard",
+																				);
 																			} catch (_error) {
-																				toast.error("Failed to copy");
+																				toast.error(
+																					"Failed to copy",
+																				);
 																			}
 																		}}
 																		variant="ghost"
@@ -1015,7 +1267,11 @@ export default function ProxyPage() {
 																		Copy
 																	</Button>
 																	<Button
-																		onClick={() => setDecryptedRequestBody(null)}
+																		onClick={() =>
+																			setDecryptedRequestBody(
+																				null,
+																			)
+																		}
 																		variant="ghost"
 																		size="sm"
 																		className="h-6 cursor-pointer text-xs transition-colors duration-200 hover:bg-red-50 dark:hover:bg-red-950/20"
@@ -1026,7 +1282,9 @@ export default function ProxyPage() {
 																</div>
 															</div>
 															<pre className="max-h-96 overflow-auto rounded border-2 border-blue-500/20 bg-blue-50/50 p-3 font-mono text-xs wrap-break-word whitespace-pre-wrap dark:bg-blue-950/20">
-																{decryptedRequestBody}
+																{
+																	decryptedRequestBody
+																}
 															</pre>
 														</div>
 													)}
@@ -1038,11 +1296,17 @@ export default function ProxyPage() {
 											value="response"
 											className="mt-0 flex-1 space-y-4 overflow-auto p-4"
 										>
-											{selectedRequest.method === "CONNECT" && (
+											{selectedRequest.method ===
+												"CONNECT" && (
 												<div className="bg-muted/30 rounded p-3 text-xs">
 													<p className="text-muted-foreground">
-														⚠️ <strong>CONNECT</strong> requests establish HTTPS tunnels. The actual
-														HTTP requests inside the encrypted tunnel are not captured.
+														ℹ️{" "}
+														<strong>CONNECT</strong>{" "}
+														requests establish HTTPS
+														tunnels. The actual HTTP
+														requests inside the tunnel
+														are captured separately
+														as regular HTTPS requests.
 													</p>
 												</div>
 											)}
@@ -1052,12 +1316,24 @@ export default function ProxyPage() {
 														Response Headers
 													</p>
 													<span className="text-muted-foreground text-xs">
-														({Object.keys(selectedRequest.response_headers).length})
+														(
+														{
+															Object.keys(
+																selectedRequest.response_headers,
+															).length
+														}
+														)
 													</span>
 												</div>
-												{Object.keys(selectedRequest.response_headers).length > 0 ? (
+												{Object.keys(
+													selectedRequest.response_headers,
+												).length > 0 ? (
 													<pre className="bg-muted/30 max-h-48 overflow-auto rounded p-3 font-mono text-xs">
-														{JSON.stringify(selectedRequest.response_headers, null, 2)}
+														{JSON.stringify(
+															selectedRequest.response_headers,
+															null,
+															2,
+														)}
 													</pre>
 												) : (
 													<div className="bg-muted/30 text-muted-foreground rounded p-3 text-center text-xs">
@@ -1073,8 +1349,12 @@ export default function ProxyPage() {
 														</p>
 														<div className="flex items-center gap-2">
 															<Button
-																onClick={handleDecrypt}
-																disabled={decrypting}
+																onClick={
+																	handleDecrypt
+																}
+																disabled={
+																	decrypting
+																}
 																variant="outline"
 																size="sm"
 																className="h-7 text-xs"
@@ -1082,35 +1362,47 @@ export default function ProxyPage() {
 																{decrypting ? (
 																	<>
 																		<Loader2 className="mr-1 size-3 animate-spin" />
-																		Giải mã...
+																		Giải
+																		mã...
 																	</>
 																) : (
 																	"🔓 Phân tích (chỉ hoạt động với API của game)"
 																)}
 															</Button>
 															<span className="text-muted-foreground text-xs">
-																{formatBytes(selectedRequest.size)}
+																{formatBytes(
+																	selectedRequest.size,
+																)}
 															</span>
 														</div>
 													</div>
 
 													<pre className="bg-muted/30 max-h-96 overflow-auto rounded p-3 font-mono text-xs">
-														{selectedRequest.response_body}
+														{
+															selectedRequest.response_body
+														}
 													</pre>
 													{decryptedBody && (
 														<div className="mt-3">
 															<div className="mb-2 flex items-center justify-between">
 																<p className="text-xs font-semibold text-green-600 uppercase dark:text-green-400">
-																	✓ Decrypted Content
+																	✓ Decrypted
+																	Content
 																</p>
 																<div className="flex gap-2">
 																	<Button
 																		onClick={async () => {
 																			try {
-																				await navigator.clipboard.writeText(decryptedBody);
-																				toast.success("Copied to clipboard");
+																				await navigator.clipboard.writeText(
+																					decryptedBody,
+																				);
+																				toast.success(
+																					"Copied to clipboard",
+																				);
 																			} catch (_error) {
-																				toast.error("Failed to copy");
+																				toast.error(
+																					"Failed to copy",
+																				);
 																			}
 																		}}
 																		variant="ghost"
@@ -1121,7 +1413,11 @@ export default function ProxyPage() {
 																		Copy
 																	</Button>
 																	<Button
-																		onClick={() => setDecryptedBody(null)}
+																		onClick={() =>
+																			setDecryptedBody(
+																				null,
+																			)
+																		}
 																		variant="ghost"
 																		size="sm"
 																		className="h-6 cursor-pointer text-xs transition-colors duration-200 hover:bg-red-50 dark:hover:bg-red-950/20"
@@ -1140,64 +1436,108 @@ export default function ProxyPage() {
 											)}
 										</TabsContent>
 										{/* Timing Tab */}
-										<TabsContent value="timing" className="mt-0 flex-1 space-y-4 overflow-auto p-4">
+										<TabsContent
+											value="timing"
+											className="mt-0 flex-1 space-y-4 overflow-auto p-4"
+										>
 											<div>
 												<p className="text-muted-foreground mb-3 text-xs font-semibold uppercase">
 													Request Timing
 												</p>
 												<div className="space-y-3">
 													<div className="flex items-center justify-between">
-														<span className="text-xs">Total Duration:</span>
+														<span className="text-xs">
+															Total Duration:
+														</span>
 														<span className="font-mono text-xs font-semibold">
-															{selectedRequest.duration}ms
+															{
+																selectedRequest.duration
+															}
+															ms
 														</span>
 													</div>
 													{/* Timing Waterfall (simplified) */}
 													<div className="space-y-2">
 														<div className="space-y-1">
 															<div className="flex items-center justify-between text-xs">
-																<span className="text-muted-foreground">Request sent</span>
-																<span className="font-mono">0ms</span>
+																<span className="text-muted-foreground">
+																	Request sent
+																</span>
+																<span className="font-mono">
+																	0ms
+																</span>
 															</div>
 															<div
 																className="h-2 rounded-full bg-blue-500/20"
-																style={{ width: "100%" }}
+																style={{
+																	width: "100%",
+																}}
 															/>
 														</div>
 														<div className="space-y-1">
 															<div className="flex items-center justify-between text-xs">
-																<span className="text-muted-foreground">Waiting (TTFB)</span>
+																<span className="text-muted-foreground">
+																	Waiting
+																	(TTFB)
+																</span>
 																<span className="font-mono">
-																	{Math.round(selectedRequest.duration * 0.7)}ms
+																	{Math.round(
+																		selectedRequest.duration *
+																			0.7,
+																	)}
+																	ms
 																</span>
 															</div>
 															<div
 																className="h-2 rounded-full bg-green-500/20"
-																style={{ width: "70%" }}
+																style={{
+																	width: "70%",
+																}}
 															/>
 														</div>
 														<div className="space-y-1">
 															<div className="flex items-center justify-between text-xs">
-																<span className="text-muted-foreground">Content Download</span>
+																<span className="text-muted-foreground">
+																	Content
+																	Download
+																</span>
 																<span className="font-mono">
-																	{Math.round(selectedRequest.duration * 0.3)}ms
+																	{Math.round(
+																		selectedRequest.duration *
+																			0.3,
+																	)}
+																	ms
 																</span>
 															</div>
 															<div
 																className="h-2 rounded-full bg-purple-500/20"
-																style={{ width: "30%" }}
+																style={{
+																	width: "30%",
+																}}
 															/>
 														</div>
 													</div>
 													{/* Additional Info */}
 													<div className="bg-muted/30 mt-4 space-y-1.5 rounded p-3 text-xs">
 														<div className="flex justify-between">
-															<span className="text-muted-foreground">Transferred:</span>
-															<span className="font-mono">{formatBytes(selectedRequest.size)}</span>
+															<span className="text-muted-foreground">
+																Transferred:
+															</span>
+															<span className="font-mono">
+																{formatBytes(
+																	selectedRequest.size,
+																)}
+															</span>
 														</div>
 														<div className="flex justify-between">
-															<span className="text-muted-foreground">Resource Size:</span>
-															<span className="font-mono">{formatBytes(selectedRequest.size)}</span>
+															<span className="text-muted-foreground">
+																Resource Size:
+															</span>
+															<span className="font-mono">
+																{formatBytes(
+																	selectedRequest.size,
+																)}
+															</span>
 														</div>
 													</div>
 												</div>
@@ -1216,21 +1556,29 @@ export default function ProxyPage() {
 				<DialogContent className="max-w-[80%]! max-h-[80%]!">
 					{/* Header */}
 					<DialogTitle>Resend Request</DialogTitle>
-					<DialogDescription>Edit and resend the HTTP request</DialogDescription>
+					<DialogDescription>
+						Edit and resend the HTTP request
+					</DialogDescription>
 					{/* URL Bar - Postman-style */}
 					<div className="border-b bg-linear-to-r from-blue-500/5 to-purple-500/5 px-6 py-4">
 						<div className="flex items-center gap-3">
 							<div className="relative">
 								<Input
 									value={resendMethod}
-									onChange={(e) => setResendMethod(e.target.value.toUpperCase())}
+									onChange={(e) =>
+										setResendMethod(
+											e.target.value.toUpperCase(),
+										)
+									}
 									className="h-10 w-24 border-2 border-blue-500/30 bg-blue-500/10 text-center font-mono font-bold text-blue-600 dark:text-blue-400"
 								/>
 							</div>
 							<div className="relative flex-1">
 								<Input
 									value={resendUrl}
-									onChange={(e) => setResendUrl(e.target.value)}
+									onChange={(e) =>
+										setResendUrl(e.target.value)
+									}
 									placeholder="https://api.example.com/endpoint"
 									className="h-10 border-2 pr-10 font-mono text-sm transition-colors focus:border-blue-500"
 								/>
@@ -1239,7 +1587,9 @@ export default function ProxyPage() {
 									size="icon"
 									className="text-muted-foreground hover:text-foreground absolute top-1 right-1 size-8"
 									onClick={() => {
-										void navigator.clipboard.writeText(resendUrl);
+										void navigator.clipboard.writeText(
+											resendUrl,
+										);
 										toast.success("URL copied");
 									}}
 								>
@@ -1278,7 +1628,10 @@ export default function ProxyPage() {
 								</span>
 							</div>
 
-							<Tabs defaultValue="headers" className="flex flex-1 flex-col overflow-hidden">
+							<Tabs
+								defaultValue="headers"
+								className="flex flex-1 flex-col overflow-hidden"
+							>
 								<TabsList className="mx-4 mt-3 grid h-9 w-fit grid-cols-2 bg-transparent p-0">
 									<TabsTrigger
 										value="headers"
@@ -1294,23 +1647,29 @@ export default function ProxyPage() {
 									</TabsTrigger>
 								</TabsList>
 
-								<TabsContent value="headers" className="mt-0 flex-1 overflow-auto p-4">
+								<TabsContent
+									value="headers"
+									className="mt-0 flex-1 overflow-auto p-4"
+								>
 									<Textarea
 										value={resendHeaders}
-										onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-											setResendHeaders(e.target.value)
-										}
+										onChange={(
+											e: React.ChangeEvent<HTMLTextAreaElement>,
+										) => setResendHeaders(e.target.value)}
 										className="bg-muted/30 h-full min-h-[200px] resize-none font-mono text-xs"
 										placeholder='{"Content-Type": "application/json", "Authorization": "Bearer ..."}'
 									/>
 								</TabsContent>
 
-								<TabsContent value="body" className="mt-0 flex-1 overflow-auto p-4">
+								<TabsContent
+									value="body"
+									className="mt-0 flex-1 overflow-auto p-4"
+								>
 									<Textarea
 										value={resendBody}
-										onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
-											setResendBody(e.target.value)
-										}
+										onChange={(
+											e: React.ChangeEvent<HTMLTextAreaElement>,
+										) => setResendBody(e.target.value)}
 										className="bg-muted/30 h-full min-h-[200px] resize-none font-mono text-xs"
 										placeholder='{"key": "value"}'
 									/>
@@ -1332,7 +1691,8 @@ export default function ProxyPage() {
 										<Badge
 											variant="outline"
 											className={`font-mono text-xs ${
-												resendResponse.status >= 200 && resendResponse.status < 300
+												resendResponse.status >= 200 &&
+												resendResponse.status < 300
 													? "border-green-500/50 bg-green-500/10 text-green-600 dark:text-green-400"
 													: "border-red-500/50 bg-red-500/10 text-red-600 dark:text-red-400"
 											}`}
@@ -1344,7 +1704,10 @@ export default function ProxyPage() {
 							</div>
 
 							{resendResponse ? (
-								<Tabs defaultValue="body" className="flex flex-1 flex-col overflow-hidden">
+								<Tabs
+									defaultValue="body"
+									className="flex flex-1 flex-col overflow-hidden"
+								>
 									<TabsList className="mx-4 mt-3 grid h-9 w-fit grid-cols-2 bg-transparent p-0">
 										<TabsTrigger
 											value="body"
@@ -1360,15 +1723,23 @@ export default function ProxyPage() {
 										</TabsTrigger>
 									</TabsList>
 
-									<TabsContent value="body" className="mt-0 flex-1 overflow-auto p-4">
+									<TabsContent
+										value="body"
+										className="mt-0 flex-1 overflow-auto p-4"
+									>
 										<pre className="bg-muted/30 h-full min-h-[200px] overflow-auto rounded-md p-3 font-mono text-xs">
-											{resendResponse.body || "No response body"}
+											{resendResponse.body ||
+												"No response body"}
 										</pre>
 									</TabsContent>
 
-									<TabsContent value="headers" className="mt-0 flex-1 overflow-auto p-4">
+									<TabsContent
+										value="headers"
+										className="mt-0 flex-1 overflow-auto p-4"
+									>
 										<pre className="bg-muted/30 h-full min-h-[200px] overflow-auto rounded-md p-3 font-mono text-xs">
-											{resendResponse.headers || "No headers"}
+											{resendResponse.headers ||
+												"No headers"}
 										</pre>
 									</TabsContent>
 								</Tabs>
@@ -1378,8 +1749,12 @@ export default function ProxyPage() {
 										<Send className="size-8 text-gray-400" />
 									</div>
 									<div className="text-center">
-										<p className="font-medium">No response yet</p>
-										<p className="mt-1 text-sm">Click Send to execute the request</p>
+										<p className="font-medium">
+											No response yet
+										</p>
+										<p className="mt-1 text-sm">
+											Click Send to execute the request
+										</p>
 									</div>
 								</div>
 							)}
@@ -1389,9 +1764,14 @@ export default function ProxyPage() {
 					{/* Footer */}
 					<div className="flex items-center justify-between border-t bg-gray-50/50 px-6 py-3 dark:bg-gray-900/50">
 						<p className="text-muted-foreground text-xs">
-							Response will be decrypted automatically if encrypted
+							Response will be decrypted automatically if
+							encrypted
 						</p>
-						<Button variant="ghost" size="sm" onClick={() => setResendModalOpen(false)}>
+						<Button
+							variant="ghost"
+							size="sm"
+							onClick={() => setResendModalOpen(false)}
+						>
 							Close
 						</Button>
 					</div>

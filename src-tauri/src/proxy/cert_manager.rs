@@ -92,7 +92,9 @@ impl CertificateManager {
             .self_signed(&key_pair)
             .map_err(|e| format!("Failed to recreate CA certificate: {}", e))?;
 
-        *self.ca_cert.lock().unwrap() = Some(cert);
+        self.ca_cert.lock()
+            .map_err(|e| format!("Failed to lock CA cert mutex: {}", e))?
+            .replace(cert);
         Ok(())
     }
 
@@ -134,7 +136,9 @@ impl CertificateManager {
         fs::write(&self.ca_cert_path, cert.pem())
             .map_err(|e| format!("Failed to write CA cert: {}", e))?;
 
-        *self.ca_cert.lock().unwrap() = Some(cert);
+        self.ca_cert.lock()
+            .map_err(|e| format!("Failed to lock CA cert mutex: {}", e))?
+            .replace(cert);
         Ok(())
     }
 
@@ -145,14 +149,16 @@ impl CertificateManager {
     pub fn generate_server_cert(&self, hostname: &str) -> Result<CertData, String> {
         // Check cache first
         {
-            let cache = self.cert_cache.lock().unwrap();
+            let cache = self.cert_cache.lock()
+                .map_err(|e| format!("Failed to lock cert cache mutex: {}", e))?;
             if let Some(cert_data) = cache.get(hostname) {
                 return Ok(cert_data.clone());
             }
         }
 
         // Get CA certificate
-        let ca_cert = self.ca_cert.lock().unwrap();
+        let ca_cert = self.ca_cert.lock()
+            .map_err(|e| format!("Failed to lock CA cert mutex: {}", e))?;
         let ca_cert = ca_cert.as_ref().ok_or("CA certificate not initialized")?;
 
         // Load CA key
@@ -169,7 +175,9 @@ impl CertificateManager {
         params.distinguished_name = dn;
 
         // Add SANs
-        params.subject_alt_names = vec![SanType::DnsName(hostname.to_string().try_into().unwrap())];
+        let dns_name = hostname.to_string().try_into()
+            .map_err(|e| format!("Invalid DNS name '{}': {:?}", hostname, e))?;
+        params.subject_alt_names = vec![SanType::DnsName(dns_name)];
 
         params.key_usages = vec![
             rcgen::KeyUsagePurpose::DigitalSignature,
@@ -201,7 +209,7 @@ impl CertificateManager {
         // Cache it
         self.cert_cache
             .lock()
-            .unwrap()
+            .map_err(|e| format!("Failed to lock cert cache mutex: {}", e))?
             .insert(hostname.to_string(), cert_data.clone());
 
         Ok(cert_data)

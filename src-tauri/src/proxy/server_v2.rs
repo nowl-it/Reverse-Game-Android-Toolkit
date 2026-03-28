@@ -191,7 +191,7 @@ impl ProxyServerV2 {
         cert_manager: Arc<CertificateManager>,
         storage: Arc<TrafficStorage>,
         app_handle: tauri::AppHandle,
-        _config: Arc<RwLock<ProxyConfig>>,
+        config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<(), String> {
         // Peek first bytes to determine if CONNECT or regular HTTP
         let mut peek_buf = [0u8; 8];
@@ -215,25 +215,30 @@ impl ProxyServerV2 {
                 cert_manager,
                 storage,
                 app_handle,
+                config,
             )
             .await
         } else {
             println!("[ProxyV2] Routing to HTTP handler for {}", client_addr);
-            Self::handle_http(client_stream, client_addr, storage, app_handle).await
+            Self::handle_http(client_stream, client_addr, cert_manager, storage, app_handle, config).await
         }
     }
 
     async fn handle_http(
         client_stream: TcpStream,
         client_addr: SocketAddr,
+        cert_manager: Arc<CertificateManager>,
         storage: Arc<TrafficStorage>,
         app_handle: tauri::AppHandle,
+        config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<(), String> {
         println!("[ProxyV2] handle_http called for {}", client_addr);
         let io = hyper_util::rt::TokioIo::new(client_stream);
 
+        let cert_manager_clone = Arc::clone(&cert_manager);
         let storage_clone = Arc::clone(&storage);
         let app_handle_clone = app_handle.clone();
+        let config_clone = Arc::clone(&config);
 
         let service = service_fn(move |req: Request<Incoming>| {
             println!(
@@ -241,9 +246,11 @@ impl ProxyServerV2 {
                 req.method(),
                 req.uri()
             );
+            let cert_mgr = Arc::clone(&cert_manager_clone);
             let storage = Arc::clone(&storage_clone);
             let app = app_handle_clone.clone();
-            async move { Self::handle_http_request(req, storage, app).await }
+            let cfg = Arc::clone(&config_clone);
+            async move { Self::handle_http_request(req, cert_mgr, storage, app, cfg).await }
         });
 
         println!(
@@ -268,8 +275,10 @@ impl ProxyServerV2 {
 
     async fn handle_http_request(
         req: Request<Incoming>,
+        cert_manager: Arc<CertificateManager>,
         storage: Arc<TrafficStorage>,
         app_handle: tauri::AppHandle,
+        _config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<Response<Full<Bytes>>, hyper::Error> {
         println!("[ProxyV2] ======== handle_http_request CALLED ========");
         let method = req.method().clone();
@@ -283,6 +292,36 @@ impl ProxyServerV2 {
             headers.len()
         );
 
+        let path = uri.path();
+        
+        // Special handling for certificate download endpoint
+        if path == "/cert" && method == hyper::Method::GET {
+            println!("[ProxyV2] Certificate download request received");
+            
+            let cert_path = cert_manager.get_ca_cert_path();
+            match std::fs::read(&cert_path) {
+                Ok(cert_bytes) => {
+                    println!("[ProxyV2] Serving CA certificate ({} bytes)", cert_bytes.len());
+                    let response = Response::builder()
+                        .status(StatusCode::OK)
+                        .header("Content-Type", "application/x-x509-ca-cert")
+                        .header("Content-Disposition", "attachment; filename=\"rootCA.crt\"")
+                        .header("Cache-Control", "public, max-age=3600")
+                        .body(Full::new(Bytes::from(cert_bytes)))
+                        .expect("Failed to build cert response - this is a bug");
+                    return Ok(response);
+                }
+                Err(e) => {
+                    eprintln!("[ProxyV2] Failed to read certificate: {}", e);
+                    let response = Response::builder()
+                        .status(StatusCode::INTERNAL_SERVER_ERROR)
+                        .body(Full::new(Bytes::from(format!("Failed to read certificate: {}", e))))
+                        .expect("Failed to build error response - this is a bug");
+                    return Ok(response);
+                }
+            }
+        }
+
         // Extract host
         let host = headers
             .get("host")
@@ -291,7 +330,6 @@ impl ProxyServerV2 {
 
         // Build target URL
         let scheme = uri.scheme_str().unwrap_or("http");
-        let path = uri.path();
         let query = uri.query().map(|q| format!("?{}", q)).unwrap_or_default();
         let target_url = format!("{}://{}{}{}", scheme, host, path, query);
 
@@ -308,7 +346,7 @@ impl ProxyServerV2 {
             }
         }
 
-        // Read body
+        // Read body (with implicit size limit from hyper)
         let body_bytes = req
             .into_body()
             .collect()
@@ -359,7 +397,7 @@ impl ProxyServerV2 {
         let client = reqwest::Client::builder()
             .danger_accept_invalid_certs(true)
             .build()
-            .unwrap();
+            .expect("Failed to build reqwest client - this should never fail");
 
         let mut forward_req = client.request(
             method.clone().try_into().unwrap_or(reqwest::Method::GET),
@@ -447,14 +485,15 @@ impl ProxyServerV2 {
                     response = response.header(name.as_str(), value);
                 }
 
-                Ok(response.body(Full::new(resp_body)).unwrap())
+                Ok(response.body(Full::new(resp_body))
+                    .expect("Failed to build response body - this is a bug"))
             }
             Err(e) => {
                 eprintln!("[ProxyV2] Forward error: {}", e);
                 Ok(Response::builder()
                     .status(StatusCode::BAD_GATEWAY)
                     .body(Full::new(Bytes::from(format!("Proxy error: {}", e))))
-                    .unwrap())
+                    .expect("Failed to build error response - this is a bug"))
             }
         }
     }
@@ -465,6 +504,7 @@ impl ProxyServerV2 {
         cert_manager: Arc<CertificateManager>,
         storage: Arc<TrafficStorage>,
         app_handle: tauri::AppHandle,
+        config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<(), String> {
         // Read CONNECT request
         let mut buffer = Vec::new();
@@ -552,7 +592,7 @@ impl ProxyServerV2 {
         println!("[ProxyV2] TLS handshake with client completed for {}", host);
 
         // Parse HTTP from client and forward with reqwest (no need for target TLS connection)
-        Self::handle_https_mitm(tls_client_stream, host.clone(), port, storage, app_handle).await
+        Self::handle_https_mitm(tls_client_stream, host.clone(), port, storage, app_handle, config).await
     }
 
     async fn handle_https_mitm<C>(
@@ -561,6 +601,7 @@ impl ProxyServerV2 {
         port: u16,
         storage: Arc<TrafficStorage>,
         app_handle: tauri::AppHandle,
+        config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<(), String>
     where
         C: AsyncReadExt + AsyncWriteExt + Unpin + Send + 'static,
@@ -575,12 +616,14 @@ impl ProxyServerV2 {
         let storage_clone = Arc::clone(&storage);
         let app_handle_clone = app_handle.clone();
         let host_clone = host.clone();
+        let config_clone = Arc::clone(&config);
 
         let service = service_fn(move |req: Request<Incoming>| {
             let storage = Arc::clone(&storage_clone);
             let app = app_handle_clone.clone();
             let host = host_clone.clone();
-            async move { Self::handle_https_proxied_request(req, storage, app, host, port).await }
+            let cfg = Arc::clone(&config_clone);
+            async move { Self::handle_https_proxied_request(req, storage, app, host, port, cfg).await }
         });
 
         println!("[ProxyV2] Starting HTTPS HTTP/1 parser for {}", host);
@@ -603,6 +646,7 @@ impl ProxyServerV2 {
         app_handle: tauri::AppHandle,
         host: String,
         _port: u16,
+        _config: Arc<RwLock<ProxyConfig>>,
     ) -> Result<Response<Full<Bytes>>, hyper::Error> {
         println!("[ProxyV2] ======== HTTPS REQUEST ========");
         let method = req.method().clone();
@@ -615,6 +659,8 @@ impl ProxyServerV2 {
         let path = uri.path();
         let query = uri.query().map(|q| format!("?{}", q)).unwrap_or_default();
         let full_url = format!("https://{}{}{}", host, path, query);
+
+        println!("[ProxyV2] Full URL: {}", full_url);
 
         // Capture request headers
         let mut req_headers = HashMap::new();
@@ -674,7 +720,7 @@ impl ProxyServerV2 {
         let client = reqwest::Client::builder()
             .danger_accept_invalid_certs(true)
             .build()
-            .unwrap();
+            .expect("Failed to build reqwest client - this should never fail");
 
         let mut forward_req = client.request(
             method.clone().try_into().unwrap_or(reqwest::Method::GET),
@@ -772,14 +818,15 @@ impl ProxyServerV2 {
                     response = response.header(name.as_str(), value);
                 }
 
-                Ok(response.body(Full::new(Bytes::from(resp_body))).unwrap())
+                Ok(response.body(Full::new(Bytes::from(resp_body)))
+                    .expect("Failed to build HTTPS response body - this is a bug"))
             }
             Err(e) => {
                 eprintln!("[ProxyV2] Forward error for HTTPS {}: {}", full_url, e);
                 Ok(Response::builder()
                     .status(502)
                     .body(Full::new(Bytes::from(format!("Proxy Error: {}", e))))
-                    .unwrap())
+                    .expect("Failed to build HTTPS error response - this is a bug"))
             }
         }
     }

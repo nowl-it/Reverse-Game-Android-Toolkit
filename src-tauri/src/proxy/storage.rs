@@ -248,33 +248,33 @@ impl TrafficStorage {
                     content_type, duration, size
              FROM requests WHERE 1=1",
         );
+        
+        let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
-        // Build query with filters
+        // Build query with parameterized filters (prevents SQL injection)
         if let Some(f) = filter.as_ref() {
             if let Some(search) = &f.search_query {
-                query.push_str(&format!(
-                    " AND (url LIKE '%{}%' OR host LIKE '%{}%')",
-                    search, search
-                ));
+                query.push_str(" AND (url LIKE ? OR host LIKE ?)");
+                let search_pattern = format!("%{}%", search);
+                params.push(Box::new(search_pattern.clone()));
+                params.push(Box::new(search_pattern));
             }
             if let Some(methods) = &f.methods {
                 if !methods.is_empty() {
-                    let methods_str = methods
-                        .iter()
-                        .map(|m| format!("'{}'", m))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    query.push_str(&format!(" AND method IN ({})", methods_str));
+                    let placeholders = methods.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+                    query.push_str(&format!(" AND method IN ({})", placeholders));
+                    for method in methods {
+                        params.push(Box::new(method.clone()));
+                    }
                 }
             }
             if let Some(hosts) = &f.hosts {
                 if !hosts.is_empty() {
-                    let hosts_str = hosts
-                        .iter()
-                        .map(|h| format!("'{}'", h))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    query.push_str(&format!(" AND host IN ({})", hosts_str));
+                    let placeholders = hosts.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+                    query.push_str(&format!(" AND host IN ({})", placeholders));
+                    for host in hosts {
+                        params.push(Box::new(host.clone()));
+                    }
                 }
             }
         }
@@ -283,10 +283,12 @@ impl TrafficStorage {
 
         if let Some(f) = filter.as_ref() {
             if let Some(limit) = f.limit {
-                query.push_str(&format!(" LIMIT {}", limit));
+                query.push_str(" LIMIT ?");
+                params.push(Box::new(limit));
             }
             if let Some(offset) = f.offset {
-                query.push_str(&format!(" OFFSET {}", offset));
+                query.push_str(" OFFSET ?");
+                params.push(Box::new(offset));
             }
         }
 
@@ -294,8 +296,11 @@ impl TrafficStorage {
             .prepare(&query)
             .map_err(|e| format!("Failed to prepare query: {}", e))?;
 
+        // Convert boxed params to references for rusqlite
+        let param_refs: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+
         let requests = stmt
-            .query_map([], |row| {
+            .query_map(param_refs.as_slice(), |row| {
                 let request_headers_json: String = row.get(7)?;
                 let response_headers_json: String = row.get(9)?;
 
